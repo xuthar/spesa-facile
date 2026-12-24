@@ -201,8 +201,11 @@ async function loadCatalog() {
     if (!Array.isArray(catalog.products) || !catalog.products.length) throw new Error('Catalogo vuoto');
     state.catalog = catalog;
     state.products = catalog.products.map(product => ({ ...product, search: searchText([product.name, product.brand, product.department, product.category].join(' ')) }));
-    $('catalog-date').textContent = catalog.products.length.toLocaleString('it-IT') + ' prodotti · prezzi del ' + dateLabel(catalog.capturedAt);
-    $('price-description').textContent = 'Prezzi rilevati da Conad Spesa Online il ' + dateLabel(catalog.capturedAt) + ', per l’assortimento visibile nella zona di Adria. Prezzi e disponibilità possono cambiare in base al negozio e alla data.';
+    const captureAgeDays = (Date.now() - Date.parse(catalog.capturedAt)) / 86400000;
+    const historical = Number.isFinite(captureAgeDays) && captureAgeDays >= 14;
+    const dateText = dateLabel(catalog.capturedAt);
+    $('catalog-date').textContent = catalog.products.length.toLocaleString('it-IT') + ' prodotti · prezzi del ' + dateText + (historical ? ' · non aggiornati' : '');
+    $('price-description').textContent = 'Prezzi rilevati da Conad Spesa Online il ' + dateText + ', per l’assortimento visibile nella zona di Adria. ' + (historical ? 'Questa è una rilevazione storica: usa il totale come stima e verifica i prezzi attuali sul sito Conad prima di fare la spesa. ' : '') + 'Prezzi e disponibilità possono cambiare in base al negozio e alla data.';
     renderDepartments();
     renderCatalog();
     renderList();
