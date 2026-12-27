@@ -118,6 +118,7 @@ function renderList() {
   $('missing-prices').hidden = !totals.missing;
   $('missing-prices').textContent = totals.missing + ' prodotti con prezzo da indicare, esclusi dal totale.';
   $('download-pdf').disabled = !lines.length;
+  $('download-text').disabled = !lines.length;
   $('clear-list').disabled = !lines.length;
   if (restoreFocus && focusKind) $('list-lines').querySelector(focusKind)?.focus({ preventScroll: true });
 }
@@ -273,6 +274,43 @@ document.addEventListener('keydown', event => {
   }
 });
 $('download-pdf').addEventListener('click', downloadPdf);
+
+// Export the same list used by the PDF, without storing or transmitting anything.
+const textExport = document.createElement('button');
+textExport.id = 'download-text';
+textExport.type = 'button';
+textExport.className = 'secondary download-pdf';
+textExport.textContent = 'Scarica lista TXT ↓';
+textExport.disabled = true;
+$('download-pdf').after(textExport);
+textExport.addEventListener('click', () => {
+  const lines = selectedLines(state.products, state.saved.lines);
+  if (!lines.length || !state.catalog) return;
+  const totals = listTotals(lines);
+  const output = [state.saved.title || 'La mia spesa',
+    'Catalogo Conad · prezzi rilevati il ' + dateLabel(state.catalog.capturedAt) + ' (verificare prezzi attuali)', ''];
+  for (const group of groupByDepartment(lines)) {
+    output.push(group.name);
+    for (const item of group.items) {
+      output.push('□ ' + item.quantity + ' × ' + item.name + ' · ' + (item.format || '1 confezione') +
+        ' · ' + (item.priceCents == null ? 'prezzo da indicare' : money(item.totalCents)) +
+        (item.estimated ? ' (stima)' : ''));
+    }
+    output.push('');
+  }
+  output.push((totals.missing ? 'Totale parziale: ' : 'Totale stimato: ') + money(totals.totalCents));
+  if (totals.missing) output.push(totals.missing + ' prodotti senza prezzo esclusi dal totale.');
+  const url = URL.createObjectURL(new Blob([output.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'Lista-spesa-' + new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' }).format(new Date()) + '.txt';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  notify('Lista TXT creata: puoi copiarla nelle note o inviarla.');
+});
+
 $('show-prices').addEventListener('click', () => $('price-dialog').showModal());
 $('close-prices').addEventListener('click', () => $('price-dialog').close());
 $('clear-list').addEventListener('click', () => $('clear-dialog').showModal());
