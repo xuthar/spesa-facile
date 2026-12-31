@@ -2,7 +2,7 @@ import { STORAGE_KEY, MAX_QUANTITY, readSavedList, selectedLines, listTotals, gr
 import { createShoppingPdf } from './pdf.js';
 
 const $ = id => document.getElementById(id);
-const state = { products: [], catalog: null, department: '', query: '', page: 1, sort: 'name', saved: loadSavedList() };
+const state = { products: [], catalog: null, department: '', query: '', selectedOnly: false, page: 1, sort: 'name', saved: loadSavedList() };
 function loadSavedList() {
   try { return readSavedList(localStorage); }
   catch { return { title: 'La mia spesa', lines: {} }; }
@@ -55,6 +55,7 @@ function renderCatalog() {
   const terms = searchText(state.query).trim().split(/\s+/).filter(Boolean);
   filteredProducts = state.products.filter(product =>
     (!state.department || product.department === state.department) &&
+    (!state.selectedOnly || (state.saved.lines[product.id]?.quantity || 0) > 0) &&
     terms.every(term => product.search.includes(term))
   );
   filteredProducts.sort((a, b) => {
@@ -68,9 +69,9 @@ function renderCatalog() {
   const pages = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE));
   state.page = Math.min(Math.max(1, state.page), pages);
   $('department-title').textContent = state.department || 'Tutti i prodotti';
-  $('results-count').textContent = filteredProducts.length.toLocaleString('it-IT') + ' prodotti' + (state.query ? ' per “' + state.query + '”' : '');
+  $('results-count').textContent = filteredProducts.length.toLocaleString('it-IT') + ' prodotti' + (state.selectedOnly ? ' nella lista' : '') + (state.query ? ' per “' + state.query + '”' : '');
   $('product-grid').innerHTML = filteredProducts.slice((state.page - 1) * PAGE_SIZE, state.page * PAGE_SIZE).map(productCard).join('') ||
-    '<div class="no-results"><strong>Nessun prodotto trovato</strong>Prova un altro nome o scegli Tutti i reparti.</div>';
+    ('<div class="no-results"><strong>Nessun prodotto trovato</strong>' + (state.selectedOnly ? 'Disattiva «Solo nella mia lista» per tornare al catalogo completo.' : 'Prova un altro nome o scegli Tutti i reparti.') + '</div>');
   $('pagination').hidden = pages <= 1;
   $('previous-page').disabled = state.page <= 1;
   $('next-page').disabled = state.page >= pages;
@@ -141,7 +142,8 @@ function setQuantity(id, value) {
   else delete state.saved.lines[id];
   save();
   renderList();
-  updateProduct(id);
+  if (state.selectedOnly && !quantity) renderCatalog();
+  else updateProduct(id);
 }
 
 function setDepartment(name) {
@@ -223,6 +225,18 @@ $('list-title').value = state.saved.title;
 $('list-title').addEventListener('input', event => { state.saved.title = event.target.value.slice(0, 100); save(); });
 $('search').addEventListener('input', event => { state.query = event.target.value; state.page = 1; renderCatalog(); });
 $('clear-search').addEventListener('click', () => { $('search').value = ''; state.query = ''; state.page = 1; renderCatalog(); $('search').focus(); });
+const listFilter = document.createElement('label');
+listFilter.style.cssText = 'display:flex;align-items:center;gap:.55rem;width:fit-content;margin:.8rem 0;font-weight:600;cursor:pointer';
+const listFilterInput = document.createElement('input');
+listFilterInput.type = 'checkbox';
+listFilterInput.style.cssText = 'width:1.1rem;height:1.1rem;accent-color:#164f40;flex:none';
+listFilter.append(listFilterInput, 'Solo nella mia lista');
+document.querySelector('.search-wrap').after(listFilter);
+listFilterInput.addEventListener('change', () => {
+  state.selectedOnly = listFilterInput.checked;
+  state.page = 1;
+  renderCatalog();
+});
 $('sort').addEventListener('change', event => { state.sort = event.target.value; state.page = 1; renderCatalog(); });
 $('department-select').addEventListener('change', event => setDepartment(event.target.value));
 $('department-nav').addEventListener('click', event => { const button = event.target.closest('[data-department]'); if (button) setDepartment(button.dataset.department); });
@@ -299,7 +313,7 @@ textExport.addEventListener('click', () => {
     output.push('');
   }
   output.push((totals.missing ? 'Totale parziale: ' : 'Totale stimato: ') + money(totals.totalCents));
-  if (totals.missing) output.push(totals.missing + ' prodotti senza prezzo esclusi dal totale.');
+  if (totals.missing) output.push(totals.missing === 1 ? '1 prodotto senza prezzo escluso dal totale.' : totals.missing + ' prodotti senza prezzo esclusi dal totale.');
   const url = URL.createObjectURL(new Blob([output.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
