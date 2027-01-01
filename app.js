@@ -101,6 +101,27 @@ function listLine(product) {
     (product.customPrice ? '<span class="custom-price">modificato</span>' : '') + '</label></div>';
 }
 
+function renderBudget(totals) {
+  const value = $('budget-input').value.trim();
+  const status = $('budget-status');
+  if (!value) {
+    status.textContent = 'Facoltativo · confronto con i prezzi indicativi del catalogo.';
+    return;
+  }
+  const budget = parsePrice(value);
+  if (budget === null) {
+    status.textContent = 'Inserisci un importo valido, ad esempio 50,00.';
+    return;
+  }
+  if (!state.catalog) {
+    status.textContent = 'Il confronto sarà disponibile dopo il caricamento del catalogo.';
+    return;
+  }
+  const delta = budget - totals.totalCents;
+  status.textContent = (totals.missing ? 'Sul totale parziale: ' : 'Stima: ') +
+    (delta >= 0 ? 'restano ' + money(delta) : 'superi il budget di ' + money(-delta)) +
+    (totals.missing ? ' · alcuni prezzi non sono indicati.' : ' · verifica i prezzi attuali.');
+}
 function renderList() {
   const focused = document.activeElement;
   const focusId = focused?.dataset.id || focused?.dataset.quantity || focused?.dataset.price;
@@ -121,6 +142,7 @@ function renderList() {
   $('download-pdf').disabled = !lines.length;
   $('download-text').disabled = !lines.length;
   $('clear-list').disabled = !lines.length;
+  renderBudget(totals);
   if (restoreFocus && focusKind) $('list-lines').querySelector(focusKind)?.focus({ preventScroll: true });
 }
 
@@ -287,6 +309,11 @@ document.addEventListener('keydown', event => {
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
   }
 });
+const budgetBox = document.createElement('div');
+budgetBox.style.cssText = 'display:grid;gap:.3rem;margin:.75rem 0;padding:.6rem;border:1px solid #d5e2dc;border-radius:.5rem';
+budgetBox.innerHTML = '<label for="budget-input" style="font-weight:600">Budget indicativo (€)</label><input id="budget-input" type="text" inputmode="decimal" autocomplete="off" placeholder="Es. 50,00" style="width:100%;padding:.4rem;border:1px solid #aebfb7;border-radius:.3rem;color:inherit;background:inherit"><p id="budget-status" role="status" style="font-size:.85rem;line-height:1.35;margin:0"></p>';
+$('download-pdf').before(budgetBox);
+$('budget-input').addEventListener('input', () => renderBudget(listTotals(selectedLines(state.products, state.saved.lines))));
 $('download-pdf').addEventListener('click', downloadPdf);
 
 // Export the same list used by the PDF, without storing or transmitting anything.
